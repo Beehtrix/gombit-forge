@@ -274,16 +274,6 @@ func isDecimalLiteral(value string) bool {
 // A default that cannot be emitted is not a usable default, so the validator
 // rejects it here — keeping "spec-valid" in step with "emittable" (the
 // generator relies on this rather than re-deriving it).
-// hasTrimmedEdgeApostrophe reports whether GORM will trim an edge apostrophe
-// from value. Values containing both parentheses take GORM's raw SQL path,
-// which does not trim and whose encoder escapes apostrophes, so they are safe.
-func hasTrimmedEdgeApostrophe(value string) bool {
-	if strings.Contains(value, "(") && strings.Contains(value, ")") {
-		return false
-	}
-	return strings.HasPrefix(value, "'") || strings.HasSuffix(value, "'")
-}
-
 func IsSafeDefaultValue(value string) (ok bool, bad string) {
 	if hasTrimmedEdgeApostrophe(value) {
 		return false, "'"
@@ -297,6 +287,16 @@ func IsSafeDefaultValue(value string) (ok bool, bad string) {
 		}
 	}
 	return true, ""
+}
+
+// hasTrimmedEdgeApostrophe reports whether GORM will trim an edge apostrophe
+// from value. Values containing both parentheses take GORM's raw SQL path,
+// which does not trim and whose encoder escapes apostrophes, so they are safe.
+func hasTrimmedEdgeApostrophe(value string) bool {
+	if strings.Contains(value, "(") && strings.Contains(value, ")") {
+		return false
+	}
+	return strings.HasPrefix(value, "'") || strings.HasSuffix(value, "'")
 }
 
 // IsSlug reports whether value is a legal lower kebab-case URL slug.

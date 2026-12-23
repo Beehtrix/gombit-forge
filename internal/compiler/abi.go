@@ -56,23 +56,24 @@ func ClassifyEdit(current, candidate *spec.ProjectSpec) (gen.Transition, error) 
 }
 
 func withoutLegacySpecIssues(current *spec.ProjectSpec) (*spec.ProjectSpec, error) {
-	base := current
+	if len(spec.Validate(current)) == 0 {
+		return current, nil
+	}
+	base, err := spec.WithoutEdgeApostropheDefaults(current)
+	if err != nil {
+		return nil, err
+	}
+	if len(spec.Validate(base)) == 0 {
+		return base, nil
+	}
 	if spec.Validate(base).OnlyDuplicateFieldRefs() {
 		repaired, err := spec.WithoutDuplicateFieldRefs(base)
 		if err != nil {
 			return nil, err
 		}
-		base = repaired
-	}
-	if len(spec.Validate(base)) == 0 {
-		return base, nil
-	}
-	repaired, err := spec.WithoutEdgeApostropheDefaults(base)
-	if err != nil {
-		return nil, err
-	}
-	if len(spec.Validate(repaired)) == 0 {
-		return repaired, nil
+		if len(spec.Validate(repaired)) == 0 {
+			return repaired, nil
+		}
 	}
 	return current, nil
 }

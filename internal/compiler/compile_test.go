@@ -377,3 +377,82 @@ func TestCompileRepairsLegacyEdgeApostropheDefaults(t *testing.T) {
 		t.Error("compile must still refuse a spec with other validation errors")
 	}
 }
+
+// TestCompileRepairsLegacyEnumEdgeApostropheDefault covers a stored revision
+// whose enum default is a declared value that GORM trims. Trimming would make
+// the default undeclared, so the repair clears it instead and Compile still
+// builds the historical revision.
+func TestCompileRepairsLegacyEnumEdgeApostropheDefault(t *testing.T) {
+	base := sampleSpec(t)
+	fieldID := spec.MustNewID(spec.KindField)
+	base.Resources[0].Fields = append(base.Resources[0].Fields, &spec.Field{
+		ID: fieldID, Label: "Tier", Type: spec.TypeEnum, CodeName: "Tier", StorageName: "tier",
+		EnumValues: []spec.EnumValue{{Value: "students'"}, {Value: "staff"}},
+	})
+	if d := spec.Validate(base); d != nil {
+		t.Fatalf("base spec invalid: %s", d.Error())
+	}
+	legacy := cloneSpec(t, base)
+	bad := "students'"
+	legacy.Resources[0].Fields[len(legacy.Resources[0].Fields)-1].Default = &bad
+	if d := spec.Validate(legacy); !d.Has(spec.CodeInvalidDefault) {
+		t.Fatalf("legacy spec should fail on invalid_default: %v", d)
+	}
+	want, err := Compile(base, testModule)
+	if err != nil {
+		t.Fatalf("compile base: %v", err)
+	}
+	got, err := Compile(legacy, testModule)
+	if err != nil {
+		t.Fatalf("compile legacy: %v", err)
+	}
+	if len(got) != len(want) {
+		t.Fatalf("file count: got %d, want %d", len(got), len(want))
+	}
+	for i := range want {
+		if got[i].Path != want[i].Path || !bytes.Equal(got[i].Content, want[i].Content) {
+			t.Errorf("file %d (%s) differs from repaired compile", i, want[i].Path)
+		}
+	}
+}
+
+// TestCompileRepairsLegacyDuplicatesAndEdgeApostropheDefault covers a stored
+// revision with both legacy problems in one spec: Trimmed defaults are repaired
+// first, then the duplicate field references are removed, so the revision builds
+// like the clean spec.
+func TestCompileRepairsLegacyDuplicatesAndEdgeApostropheDefault(t *testing.T) {
+	base := sampleSpecWithTable(t)
+	emailID := base.Resources[0].Fields[0].ID
+	base.Resources[0].Behavior.SortableFields = []spec.ID{emailID}
+	base.Pages[0].Table.Columns = []spec.ID{emailID}
+	clean := "students"
+	base.Resources[0].Fields[0].Default = &clean
+	if d := spec.Validate(base); d != nil {
+		t.Fatalf("base spec invalid: %s", d.Error())
+	}
+	legacy := cloneSpec(t, base)
+	legacy.Resources[0].Behavior.SortableFields = []spec.ID{emailID, emailID}
+	legacy.Pages[0].Table.Columns = []spec.ID{emailID, emailID}
+	legacy.Pages[0].Table.Filters = append(legacy.Pages[0].Table.Filters, legacy.Pages[0].Table.Filters[0])
+	bad := "students'"
+	legacy.Resources[0].Fields[0].Default = &bad
+	if d := spec.Validate(legacy); !d.Has(spec.CodeInvalidDefault) || !d.Has(spec.CodeDuplicateFieldRef) {
+		t.Fatalf("legacy spec should fail on both invalid_default and duplicate_field_reference: %v", d)
+	}
+	want, err := Compile(base, testModule)
+	if err != nil {
+		t.Fatalf("compile base: %v", err)
+	}
+	got, err := Compile(legacy, testModule)
+	if err != nil {
+		t.Fatalf("compile legacy: %v", err)
+	}
+	if len(got) != len(want) {
+		t.Fatalf("file count: got %d, want %d", len(got), len(want))
+	}
+	for i := range want {
+		if got[i].Path != want[i].Path || !bytes.Equal(got[i].Content, want[i].Content) {
+			t.Errorf("file %d (%s) differs from repaired compile", i, want[i].Path)
+		}
+	}
+}

@@ -109,11 +109,14 @@ func firstFieldRefs(ids []ID) []ID {
 	return kept
 }
 
-// WithoutEdgeApostropheDefaults returns a copy of s in which every string,
-// text or enum default that GORM would trim has its leading and trailing
-// apostrophes removed. Revisions saved before edge-apostrophe defaults were
-// reported can still be classified, built and exported; GORM already trimmed
-// these values, so the stored schema does not change. s is not modified.
+// WithoutEdgeApostropheDefaults returns a copy of s in which every string or
+// text default that GORM would trim has its leading and trailing apostrophes
+// removed, and every enum default that GORM would trim is cleared. Revisions
+// saved before edge-apostrophe defaults were reported can still be classified,
+// built and exported; GORM already trimmed these values, so the stored schema
+// does not change for string and text defaults. An enum default has to be one
+// of the declared values, so trimming it would make it invalid; clearing it
+// drops a default the enum does not accept anyway. s is not modified.
 func WithoutEdgeApostropheDefaults(s *ProjectSpec) (*ProjectSpec, error) {
 	out, err := s.Clone()
 	if err != nil {
@@ -134,6 +137,10 @@ func WithoutEdgeApostropheDefaults(s *ProjectSpec) (*ProjectSpec, error) {
 			}
 			value := *field.Default
 			if !hasTrimmedEdgeApostrophe(value) {
+				continue
+			}
+			if field.Type == TypeEnum {
+				field.Default = nil
 				continue
 			}
 			trimmed := strings.Trim(value, "'")

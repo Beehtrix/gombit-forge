@@ -338,3 +338,52 @@ func TestClassifyEditRepairsLegacyEdgeApostropheDefaults(t *testing.T) {
 		t.Error("a current spec with other diagnostics must still be refused")
 	}
 }
+
+// TestClassifyEditRepairsLegacyEnumEdgeApostropheDefault covers a stored head
+// whose enum default is trimmed by GORM: the repair clears the default, so an
+// edit to the clean spec classifies neutrally while a candidate that keeps the
+// edge apostrophe is still refused.
+func TestClassifyEditRepairsLegacyEnumEdgeApostropheDefault(t *testing.T) {
+	base := sampleSpec(t)
+	fieldID := spec.MustNewID(spec.KindField)
+	base.Resources[0].Fields = append(base.Resources[0].Fields, &spec.Field{
+		ID: fieldID, Label: "Tier", Type: spec.TypeEnum, CodeName: "Tier", StorageName: "tier",
+		EnumValues: []spec.EnumValue{{Value: "students'"}, {Value: "staff"}},
+	})
+	if d := spec.Validate(base); d != nil {
+		t.Fatalf("base spec invalid: %s", d.Error())
+	}
+	legacy := cloneSpec(t, base)
+	bad := "students'"
+	legacy.Resources[0].Fields[len(legacy.Resources[0].Fields)-1].Default = &bad
+	if tr := classify(t, legacy, cloneSpec(t, base)); tr.Class != gen.ClassNeutral {
+		t.Errorf("fixing a legacy enum edge-apostrophe default must be neutral; got %s: %v", tr.Class, tr.Reasons)
+	}
+	if _, err := ClassifyEdit(legacy, cloneSpec(t, legacy)); err == nil {
+		t.Error("a candidate that keeps the enum edge apostrophe must still be refused")
+	}
+}
+
+// TestClassifyEditRepairsLegacyDuplicatesAndEdgeApostropheDefault covers a
+// stored head with both a duplicate field reference and an edge-apostrophe
+// default: the edit to the clean spec classifies neutrally.
+func TestClassifyEditRepairsLegacyDuplicatesAndEdgeApostropheDefault(t *testing.T) {
+	base := sampleSpecWithTable(t)
+	emailID := base.Resources[0].Fields[0].ID
+	base.Resources[0].Behavior.SortableFields = []spec.ID{emailID}
+	base.Pages[0].Table.Columns = []spec.ID{emailID}
+	clean := "students"
+	base.Resources[0].Fields[0].Default = &clean
+	if d := spec.Validate(base); d != nil {
+		t.Fatalf("base spec invalid: %s", d.Error())
+	}
+	legacy := cloneSpec(t, base)
+	legacy.Resources[0].Behavior.SortableFields = []spec.ID{emailID, emailID}
+	legacy.Pages[0].Table.Columns = []spec.ID{emailID, emailID}
+	legacy.Pages[0].Table.Filters = append(legacy.Pages[0].Table.Filters, legacy.Pages[0].Table.Filters[0])
+	bad := "students'"
+	legacy.Resources[0].Fields[0].Default = &bad
+	if tr := classify(t, legacy, cloneSpec(t, base)); tr.Class != gen.ClassNeutral {
+		t.Errorf("fixing both legacy issues must be neutral; got %s: %v", tr.Class, tr.Reasons)
+	}
+}
