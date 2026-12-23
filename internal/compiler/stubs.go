@@ -22,6 +22,10 @@ import (
 // module is the application's Go module path, needed for the generated-package
 // import inside a stub.
 func StubFiles(s *spec.ProjectSpec, module string) ([]gen.File, error) {
+	s, err := withoutLegacySpecIssues(s)
+	if err != nil {
+		return nil, fmt.Errorf("compiler: %w", err)
+	}
 	g, err := graph.Build(s)
 	if err != nil {
 		return nil, fmt.Errorf("compiler: %w", err)

@@ -35,12 +35,12 @@ func Fingerprint(s *spec.ProjectSpec) (string, error) {
 // (compatible new surface, §40) or breaking (needs candidate compatibility
 // validation before it can become current, §41).
 //
-// A current spec whose only problem is a field repeated within one list (saved
-// before duplicate_field_reference was reported, #279) is classified with the
-// repeats removed, so an edit that removes them is not blocked by the spec it
-// repairs. The candidate must still be fully valid.
+// A current spec whose only problems are legacy duplicate field references
+// (#279) or edge-apostrophe defaults that GORM trims is classified with those
+// repaired, so an edit that fixes them is not blocked by the spec it repairs.
+// The candidate must still be fully valid.
 func ClassifyEdit(current, candidate *spec.ProjectSpec) (gen.Transition, error) {
-	current, err := withoutLegacyDuplicates(current)
+	current, err := withoutLegacySpecIssues(current)
 	if err != nil {
 		return gen.Transition{}, fmt.Errorf("compiler: current spec: %w", err)
 	}
@@ -55,11 +55,26 @@ func ClassifyEdit(current, candidate *spec.ProjectSpec) (gen.Transition, error) 
 	return gen.ClassifyTransition(currentABI, candidateABI)
 }
 
-func withoutLegacyDuplicates(current *spec.ProjectSpec) (*spec.ProjectSpec, error) {
-	if !spec.Validate(current).OnlyDuplicateFieldRefs() {
-		return current, nil
+func withoutLegacySpecIssues(current *spec.ProjectSpec) (*spec.ProjectSpec, error) {
+	base := current
+	if spec.Validate(base).OnlyDuplicateFieldRefs() {
+		repaired, err := spec.WithoutDuplicateFieldRefs(base)
+		if err != nil {
+			return nil, err
+		}
+		base = repaired
 	}
-	return spec.WithoutDuplicateFieldRefs(current)
+	if len(spec.Validate(base)) == 0 {
+		return base, nil
+	}
+	repaired, err := spec.WithoutEdgeApostropheDefaults(base)
+	if err != nil {
+		return nil, err
+	}
+	if len(spec.Validate(repaired)) == 0 {
+		return repaired, nil
+	}
+	return current, nil
 }
 
 func extensionABI(s *spec.ProjectSpec) (gen.ABI, error) {

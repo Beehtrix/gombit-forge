@@ -1,5 +1,7 @@
 package spec
 
+import "strings"
+
 // behaviorFieldRefList describes one field-ID list on ResourceBehavior. Both
 // validation and legacy duplicate-ref repair iterate this table so the two
 // cannot drift.
@@ -105,4 +107,38 @@ func firstFieldRefs(ids []ID) []ID {
 		kept = append(kept, id)
 	}
 	return kept
+}
+
+// WithoutEdgeApostropheDefaults returns a copy of s in which every string,
+// text or enum default that GORM would trim has its leading and trailing
+// apostrophes removed. Revisions saved before edge-apostrophe defaults were
+// reported can still be classified, built and exported; GORM already trimmed
+// these values, so the stored schema does not change. s is not modified.
+func WithoutEdgeApostropheDefaults(s *ProjectSpec) (*ProjectSpec, error) {
+	out, err := s.Clone()
+	if err != nil {
+		return nil, err
+	}
+	for _, resource := range out.Resources {
+		if resource == nil {
+			continue
+		}
+		for _, field := range resource.Fields {
+			if field == nil || field.Default == nil {
+				continue
+			}
+			switch field.Type {
+			case TypeString, TypeText, TypeEnum:
+			default:
+				continue
+			}
+			value := *field.Default
+			if !hasTrimmedEdgeApostrophe(value) {
+				continue
+			}
+			trimmed := strings.Trim(value, "'")
+			field.Default = &trimmed
+		}
+	}
+	return out, nil
 }

@@ -73,10 +73,10 @@ type ApplicationSourceRequest struct {
 // is the single artifact every export target consumes — ZIP, GitHub, and later
 // the Cloud build submit — so all of them ship exactly the same tree.
 //
-// A stored legacy revision whose only validation problem is a repeated field
-// reference within one list (#279) is built with the repeats removed in
-// authored order so existing and immutable historical revisions still export
-// and build. Any other validation error is refused.
+// A stored legacy revision whose only validation problems are repeated field
+// references within one list (#279) or edge-apostrophe defaults that GORM trims
+// is built with those repaired so existing and immutable historical revisions
+// still export and build. Any other validation error is refused.
 //
 // The steps compose Forge's existing pieces over the coarse Gombit boundary
 // rather than reimplementing any of them (P4/D12): the toolchain scaffolds the
@@ -93,7 +93,7 @@ func BuildApplicationSource(ctx context.Context, tc SourceToolchain, req Applica
 	if req.Module == "" {
 		return nil, fmt.Errorf("compiler: application source needs a module path")
 	}
-	specToBuild, err := withoutLegacyDuplicates(req.Spec)
+	specToBuild, err := withoutLegacySpecIssues(req.Spec)
 	if err != nil {
 		return nil, fmt.Errorf("compiler: %w", err)
 	}

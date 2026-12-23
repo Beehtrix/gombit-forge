@@ -308,3 +308,33 @@ func TestClassifyEditRepairsLegacyDuplicateFieldRefs(t *testing.T) {
 		t.Error("a current spec with other diagnostics must still be refused")
 	}
 }
+
+// TestClassifyEditRepairsLegacyEdgeApostropheDefaults covers edge-apostrophe
+// defaults saved before the validator rejected them: a stored head whose only
+// problem is a default like "students'" classifies against an edit that changes
+// it, while a candidate that keeps it, or a head with other problems, is still
+// refused.
+func TestClassifyEditRepairsLegacyEdgeApostropheDefaults(t *testing.T) {
+	base := sampleSpec(t)
+	field := base.Resources[0].Fields[0]
+	clean := "students"
+	field.Default = &clean
+	if d := spec.Validate(base); d != nil {
+		t.Fatalf("base spec invalid: %s", d.Error())
+	}
+	legacy := cloneSpec(t, base)
+	bad := "students'"
+	legacy.Resources[0].Fields[0].Default = &bad
+
+	if tr := classify(t, legacy, cloneSpec(t, base)); tr.Class != gen.ClassNeutral {
+		t.Errorf("fixing a legacy edge-apostrophe default must be neutral; got %s: %v", tr.Class, tr.Reasons)
+	}
+	if _, err := ClassifyEdit(legacy, cloneSpec(t, legacy)); err == nil {
+		t.Error("a candidate that keeps the edge apostrophe must still be refused")
+	}
+	broken := cloneSpec(t, legacy)
+	broken.Resources[0].Behavior.ListFields = append(broken.Resources[0].Behavior.ListFields, "fld_missing")
+	if _, err := ClassifyEdit(broken, cloneSpec(t, base)); err == nil {
+		t.Error("a current spec with other diagnostics must still be refused")
+	}
+}

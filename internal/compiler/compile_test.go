@@ -338,3 +338,42 @@ func TestCompileNilAndEmpty(t *testing.T) {
 		t.Error("generate(nil) must error")
 	}
 }
+
+// TestCompileRepairsLegacyEdgeApostropheDefaults covers a stored revision whose
+// only validation error is an edge-apostrophe default GORM trims: Compile builds
+// it exactly as the trimmed spec so historical revisions still build.
+func TestCompileRepairsLegacyEdgeApostropheDefaults(t *testing.T) {
+	clean := "students"
+	base := sampleSpec(t)
+	base.Resources[0].Fields[0].Default = &clean
+	if d := spec.Validate(base); d != nil {
+		t.Fatalf("base spec invalid: %s", d.Error())
+	}
+	legacy := cloneSpec(t, base)
+	bad := "students'"
+	legacy.Resources[0].Fields[0].Default = &bad
+	if d := spec.Validate(legacy); !d.Has(spec.CodeInvalidDefault) {
+		t.Fatalf("legacy spec should fail on invalid_default: %v", d)
+	}
+	want, err := Compile(base, testModule)
+	if err != nil {
+		t.Fatalf("compile base: %v", err)
+	}
+	got, err := Compile(legacy, testModule)
+	if err != nil {
+		t.Fatalf("compile legacy: %v", err)
+	}
+	if len(got) != len(want) {
+		t.Fatalf("file count: got %d, want %d", len(got), len(want))
+	}
+	for i := range want {
+		if got[i].Path != want[i].Path || !bytes.Equal(got[i].Content, want[i].Content) {
+			t.Errorf("file %d (%s) differs from trimmed compile", i, want[i].Path)
+		}
+	}
+	broken := cloneSpec(t, legacy)
+	broken.Resources[0].Behavior.ListFields = append(broken.Resources[0].Behavior.ListFields, "fld_missing")
+	if _, err := Compile(broken, testModule); err == nil {
+		t.Error("compile must still refuse a spec with other validation errors")
+	}
+}

@@ -113,3 +113,15 @@ func TestIsSafeDefaultValueKeepsInteriorApostrophes(t *testing.T) {
 		})
 	}
 }
+
+func TestIsSafeDefaultValueAllowsRawEdgeApostrophes(t *testing.T) {
+	// Values with both parentheses take GORM's raw SQL path, which does not
+	// trim the tag value, and gormDefault escapes their apostrophes.
+	for _, value := range []string{"'(x)'", "'x (y)'", "'a' || upper('b')"} {
+		t.Run(value, func(t *testing.T) {
+			if ok, bad := IsSafeDefaultValue(value); !ok {
+				t.Fatalf("IsSafeDefaultValue(%q) = false (%q), want true", value, bad)
+			}
+		})
+	}
+}
